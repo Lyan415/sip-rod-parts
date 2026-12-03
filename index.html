@@ -48,12 +48,52 @@ body.compact .grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
 .viewer.zoom img{width:200%;max-width:none;cursor:zoom-out}
 .hint{font-size:12px;color:var(--sub);margin-top:8px}
 .empty{color:var(--sub);padding:30px 0;text-align:center}
-@media print{header,.bar,.hint{display:none}.viewer{border:none}}
+
+/* ===== 組合說明 ===== */
+.tabs{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.tabs a{padding:7px 14px;font-size:14px;text-decoration:none;color:var(--sub);background:#fff}
+.tabs a+a{border-left:1px solid var(--line)}
+.tabs a.on{background:var(--accent);color:#fff;font-weight:600}
+#combo{display:none}
+.cbox{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.crow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0}
+.crow .lb{font-size:13px;color:var(--sub);min-width:64px;font-weight:600}
+.seg{display:inline-flex;gap:6px;flex-wrap:wrap}
+.seg button{font:inherit;font-size:14px;border:1px solid var(--line);background:#fff;color:var(--ink);padding:6px 14px;border-radius:8px;cursor:pointer}
+.seg button:hover{border-color:var(--accent);color:var(--accent)}
+.seg button.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.seg.big button{font-size:15px;padding:8px 18px;font-weight:700}
+.csum{font-size:13px;color:var(--sub);margin:4px 0 10px}
+.csum b{color:var(--ink)}
+.tblwrap{overflow:auto;background:#fff;border:1px solid var(--line);border-radius:10px}
+table.ct{border-collapse:collapse;font-size:14px;min-width:100%}
+table.ct th,table.ct td{border-bottom:1px solid var(--line);border-right:1px solid var(--line);padding:6px 12px;text-align:center;white-space:nowrap}
+table.ct thead th{position:sticky;top:0;background:#f0f4f8;cursor:pointer;font-weight:700}
+table.ct th.stp,table.ct td.stp{color:var(--sub);background:#fafbfc;cursor:default;width:56px}
+table.ct td a{color:var(--ink);text-decoration:none;font-weight:600}
+table.ct td a:hover{color:var(--accent);text-decoration:underline}
+table.ct .sel{background:var(--accent-soft)}
+table.ct thead th.sel{background:var(--accent);color:#fff}
+table.ct tr:hover td{background:#fff8e1}
+.stack{max-width:820px;margin:0 auto}
+.sitem{background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.shead{display:flex;align-items:center;gap:10px;padding:7px 12px;border-bottom:1px solid var(--line);background:#f7f9fb}
+.snum{display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:28px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;font-size:13px}
+.shead .code{font-size:18px}
+.shead .nm{font-size:13px;color:var(--sub)}
+.shead a.go{margin-left:auto;font-size:12px;color:var(--accent);text-decoration:none}
+.sitem img{display:block;width:100%;height:auto}
+.arrow{text-align:center;color:var(--accent);font-size:20px;line-height:1;padding:4px 0}
+.topcap,.botcap{text-align:center;font-size:12px;color:var(--sub);margin:4px 0 8px}
+@media print{.cbox{display:none}.sitem{break-inside:avoid}}
+
+@media print{header .tabs,#search,.toggle,.bar,.hint{display:none}.viewer{border:none}}
 </style>
 </head>
 <body>
 <header>
   <h1>SIP 組合桿 組件設計圖</h1>
+  <nav class="tabs"><a id="tabList" href="#">組件列表</a><a id="tabCombo" href="#combo">組合說明</a></nav>
   <span class="count" id="count"></span>
   <label class="toggle"><input type="checkbox" id="compact"> 只顯示編號</label>
   <input id="search" type="search" placeholder="搜尋編號或名稱，例如 C24、延伸桿">
@@ -62,6 +102,17 @@ body.compact .grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
   <div id="list">
     <div class="chips" id="chips"></div>
     <div id="groups"></div>
+  </div>
+
+  <div id="combo">
+    <div class="cbox">
+      <div class="crow"><span class="lb">組裝位置</span><div class="seg big" id="cType"></div></div>
+      <div class="crow"><span class="lb">型號</span><div class="seg" id="cOpt"></div></div>
+      <div class="crow"><span class="lb">呈現方式</span><div class="seg" id="cView">
+        <button data-v="table">① 表格（治具編號）</button><button data-v="draw">② 設計圖串接（由上而下）</button></div></div>
+    </div>
+    <div class="csum" id="cSum"></div>
+    <div id="cBody"></div>
   </div>
   <div id="detail">
     <div class="bar">
@@ -102,8 +153,22 @@ function renderList(){
 }
 function route(){
   const code = decodeURIComponent(location.hash.slice(1));
+  const isCombo = location.hash.startsWith('#combo');
+  $('tabCombo').classList.toggle('on', isCombo);
+  $('tabList').classList.toggle('on', !isCombo);
+  if(isCombo){
+    parseCombo(location.hash); lastCombo = comboHash();
+    $('tabCombo').href = lastCombo;
+    $('detail').style.display='none'; $('list').style.display='none'; $('combo').style.display='block';
+    document.title = 'SIP 組合說明 - ' + TYPE_LABEL[cs.t] + ' ' + cs.o;
+    renderCombo(); window.scrollTo(0,0); return;
+  }
+  $('combo').style.display='none';
   const i = DATA.findIndex(d => d.code === code);
+  const back = document.querySelector('#detail .back');
+  if(lastCombo){ back.href = lastCombo; back.textContent = '← 回到組合說明'; } else { back.href = '#'; back.textContent = '← 回到所有組件'; }
   if(i < 0){
+    lastCombo = '';
     $('detail').style.display='none'; $('list').style.display='';
     document.title = 'SIP 組合桿 組件設計圖檢視器';
     return;
@@ -120,16 +185,68 @@ function route(){
   document.title = d.code + ' ' + d.name;
   window.scrollTo(0,0);
 }
+
+// ===== 組合說明 =====
+const COMBO = {"FSIP": {"title": "FSIP 頂蓋", "opts": [{"opt": "FE001", "steps": ["C03", "C10", "C25", "C17", "C14", "C19", "C14", "C17", "C13", "C22", "C28", "F08", "C26", "C18", "C15", "C18", "C15", "C18", "C28", "F08", "C08", "C26", "C18", "C15", "C18", "C15", "C18", "C28", "F08", "C31", "C17", "C14", "C19", "C14", "C17", "C13"]}, {"opt": "FE002", "steps": ["C03", "C10", "C10", "C25", "C17", "C14", "C19", "C14", "C17", "C13", "C22", "C28", "F08", "C26", "C18", "C15", "C18", "C15", "C18", "C28", "F08", "C12", "C25", "C17", "C14", "C19", "C14", "C17", "C13", "C22", "C28", "F08", "C26", "C18", "C15", "C18", "C15", "C18", "C28", "F08", "C10", "C26", "C18", "C15", "C18", "C15", "C18", "C28", "F08", "C31", "C17", "C14", "C19", "C14", "C17", "C13"]}, {"opt": "FE003", "steps": ["C03", "C12", "C12", "C08", "C25", "C17", "C14", "C19", "C14", "C17", "C13", "C22", "C28", "F08", "C26", "C18", "C15", "C18", "C15", "C18", "C28", "F08", "C10", "C08", "C25", "C17", "C14", "C19", "C14", "C17", "C13", "C22", "C28", "F08", "C26", "C18", "C15", "C18", "C15", "C18", "C28", "F08", "C10", "C08", "C26", "C18", "C15", "C18", "C15", "C18", "C28", "F08", "C31", "C17", "C14", "C19", "C14", "C17", "C13"]}, {"opt": "PV005", "steps": ["C04", "C30", "C06", "C25", "C17", "C14", "C19", "C14", "C17", "C13", "C22", "C28", "F08", "C26", "C18", "C15", "C18", "C15", "C18", "C28", "F08", "C06", "C26", "C18", "C15", "C18", "C15", "C18", "C28", "F08", "C31", "C17", "C14", "C19", "C14", "C17", "C13"]}, {"opt": "PV006", "steps": ["C04", "C30", "C06", "C25", "C17", "C14", "C19", "C14", "C17", "C13", "C22", "C28", "F08", "C26", "C18", "C15", "C18", "C15", "C18", "C28", "F08", "C06", "C26", "C18", "C15", "C18", "C15", "C18", "C28", "F08", "C31", "C17", "C14", "C19", "C14", "C17", "C13"]}, {"opt": "PV007", "steps": ["C04", "C30", "C08", "C25", "C17", "C14", "C19", "C14", "C17", "C13", "C22", "C28", "F08", "C26", "C18", "C15", "C18", "C15", "C18", "C28", "F08", "C09", "C26", "C18", "C15", "C18", "C15", "C18", "C28", "F08", "C31", "C17", "C14", "C19", "C14", "C17", "C13"]}, {"opt": "PV008", "steps": ["C04", "C30", "C09", "C08", "C25", "C17", "C14", "C19", "C14", "C17", "C13", "C22", "C28", "F08", "C26", "C18", "C15", "C18", "C15", "C18", "C28", "F08", "C12", "C25", "C17", "C14", "C19", "C14", "C17", "C13", "C22", "C28", "F08", "C26", "C18", "C15", "C18", "C15", "C18", "C28", "F08", "C12", "C26", "C18", "C15", "C18", "C15", "C18", "C28", "F08", "C31", "C17", "C14", "C19", "C14", "C17", "C13"]}]}, "ESIP": {"title": "ESIP 頂蓋", "opts": [{"opt": "PV003~PV008", "steps": ["C04", "C25", "C22", "C13", "C17", "C14", "C19", "C14", "C17", "C28", "F08", "C24", "C20", "C15", "C20", "C15", "C20", "C28", "F08"]}, {"opt": "其他", "steps": ["C03", "C25", "C22", "C13", "C17", "C14", "C19", "C14", "C17", "C28", "F08", "C24", "C20", "C15", "C20", "C15", "C20", "C28", "F08"]}]}, "SIDE": {"title": "側孔（ESIP / FSIP 通用）", "opts": [{"opt": "通用", "steps": ["C02", "C17", "C14", "C19", "C14", "C17", "C13", "F08"]}]}};
+const TYPES = ['FSIP','ESIP','SIDE'];
+const TYPE_LABEL = {FSIP:'FSIP', ESIP:'ESIP', SIDE:'側孔'};
+const BY = Object.fromEntries(DATA.map(d => [d.code, d]));
+let cs = {t:'FSIP', o:'FE001', v:'table'};
+let lastCombo = '';
+function comboHash(){ return '#combo/' + cs.t + '/' + encodeURIComponent(cs.o) + '/' + cs.v; }
+function parseCombo(h){
+  const p = h.split('/');
+  const t = TYPES.includes(p[1]) ? p[1] : cs.t;
+  const opts = COMBO[t].opts.map(x => x.opt);
+  const o = opts.includes(decodeURIComponent(p[2]||'')) ? decodeURIComponent(p[2]) : (t===cs.t && opts.includes(cs.o) ? cs.o : opts[0]);
+  const v = (p[3]==='draw'||p[3]==='table') ? p[3] : cs.v;
+  cs = {t, o, v};
+}
+function renderCombo(){
+  const G = COMBO[cs.t];
+  $('cType').innerHTML = TYPES.map(t => `<button data-t="${t}" class="${t===cs.t?'on':''}">${TYPE_LABEL[t]}</button>`).join('');
+  $('cOpt').innerHTML = G.opts.map(x => `<button data-o="${esc(x.opt)}" class="${x.opt===cs.o?'on':''}">${esc(x.opt)}</button>`).join('');
+  [...$('cView').children].forEach(b => b.classList.toggle('on', b.dataset.v===cs.v));
+  const cur = G.opts.find(x => x.opt===cs.o);
+  $('cSum').innerHTML = `<b>${esc(G.title)}</b>　型號 <b>${esc(cs.o)}</b>　共 <b>${cur.steps.length}</b> 個治具（由上而下 1 → ${cur.steps.length}）`;
+  if(cs.v === 'table'){
+    const n = Math.max(...G.opts.map(x => x.steps.length));
+    let h = '<div class="tblwrap"><table class="ct"><thead><tr><th class="stp">順序</th>' +
+      G.opts.map(x => `<th data-o="${esc(x.opt)}" class="${x.opt===cs.o?'sel':''}" title="點選切換型號">${esc(x.opt)}</th>`).join('') + '</tr></thead><tbody>';
+    for(let i=0;i<n;i++){
+      h += `<tr><td class="stp">${i+1}</td>` + G.opts.map(x => {
+        const c = x.steps[i];
+        const cell = c ? (BY[c] ? `<a href="#${c}" title="${esc(BY[c].name)}">${esc(c)}</a>` : esc(c)) : '';
+        return `<td class="${x.opt===cs.o?'sel':''}">${cell}</td>`;
+      }).join('') + '</tr>';
+    }
+    h += '</tbody></table></div><div class="hint">反白欄為目前選擇的型號；點欄位標題可切換型號，點治具編號可看該治具設計圖。</div>';
+    $('cBody').innerHTML = h;
+  } else {
+    $('cBody').innerHTML = '<div class="stack"><div class="topcap">▲ 頂端</div>' + cur.steps.map((c,i) => {
+      const d = BY[c];
+      return (i ? '<div class="arrow">▼</div>' : '') + `<div class="sitem"><div class="shead"><span class="snum">${i+1}</span>
+        <span class="code">${esc(c)}</span><span class="nm">${d ? esc(d.name) : '（無此治具資料）'}</span>
+        ${d ? `<a class="go" href="#${c}">開啟單張 ›</a>` : ''}</div>
+        ${d ? `<img loading="lazy" src="${d.img}" alt="${esc(c+' '+d.name)}">` : ''}</div>`;
+    }).join('') + '<div class="botcap">▼ 底端</div></div>';
+  }
+}
+$('cType').addEventListener('click', e => { const t = e.target.dataset.t; if(!t) return; cs.t = t; cs.o = COMBO[t].opts[0].opt; location.hash = comboHash(); });
+$('cOpt').addEventListener('click', e => { const o = e.target.dataset.o; if(o==null) return; cs.o = o; location.hash = comboHash(); });
+$('cView').addEventListener('click', e => { const v = e.target.dataset.v; if(!v) return; cs.v = v; location.hash = comboHash(); });
+$('cBody').addEventListener('click', e => { const th = e.target.closest('th[data-o]'); if(!th) return; cs.o = th.dataset.o; location.hash = comboHash(); });
 $('chips').addEventListener('click', e => { const c = e.target.dataset.c; if(!c) return; curCat = c; renderChips(); renderList(); });
-$('search').addEventListener('input', () => { if(location.hash) location.hash=''; renderList(); });
+$('search').addEventListener('input', () => { lastCombo=''; if(location.hash) location.hash=''; renderList(); });
 $('dimg').addEventListener('click', () => $('viewer').classList.toggle('zoom'));
 $('compact').addEventListener('change', e => document.body.classList.toggle('compact', e.target.checked));
 document.addEventListener('keydown', e => {
   if($('detail').style.display !== 'block' || e.target.tagName === 'INPUT') return;
   if(e.code === 'ArrowLeft' && !$('prev').classList.contains('dis')) location.hash = $('prev').getAttribute('href');
   if(e.code === 'ArrowRight' && !$('next').classList.contains('dis')) location.hash = $('next').getAttribute('href');
-  if(e.code === 'Escape') location.hash = '';
+  if(e.code === 'Escape') location.hash = lastCombo || '';
 });
+$('tabList').addEventListener('click', () => { lastCombo = ''; });
 window.addEventListener('hashchange', route);
 renderChips(); renderList(); route();
 </script>
